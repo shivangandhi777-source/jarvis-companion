@@ -1,4 +1,14 @@
 # JARVIS Companion v1 (Windows, local only)
+
+![Companion dashboard demo](https://github.com/user-attachments/assets/97378e4b-5d30-423c-9a34-7ab03bc33b84)
+
+*The local dashboard on the laptop (127.0.0.1 only). It rotates through daily looks. Screens are from the real program with an empty test profile, no personal data.*
+
+## Screenshots
+
+<img src="https://github.com/user-attachments/assets/6df5b089-6a6e-46f3-bb17-464c52c25b17" width="32%"> <img src="https://github.com/user-attachments/assets/5a80b0bf-f7c9-40ab-8ccf-680044806184" width="32%"> <img src="https://github.com/user-attachments/assets/8bbe9ce2-0c5b-4d19-b600-c00462b5aa72" width="32%">
+
+The page shows what is on or off (camera, mic, screen, keyboard), waiting approvals, memory, helpers and recent activity. Everything that changes something asks first, in a popup.
 No network, no accounts, no payments, no email. Standard-library Python 3.10+. Run: `python -m jarvis_companion`. Always-on: run install.ps1 once.
 - Every action except read-only ones shows a Windows approval popup. All actions are logged to Documents-free folder %USERPROFILE%\JarvisCompanion\actions.log.
 - Files: only inside %USERPROFILE%\JarvisCompanion\workspace. Writes keep a .bak, deletes move to .trash.
