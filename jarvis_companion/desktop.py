@@ -9,6 +9,17 @@ KEYS = {"enter": 0x0D, "tab": 0x09, "esc": 0x1B, "up": 0x26, "down": 0x28, "left
 MAX_TYPE, MAX_CLICKS = 200, 3
 WIN = sys.platform.startswith("win")
 
+_dpi_done = [False]
+def dpi_aware():
+    """Make screen and mouse coordinates real pixels at 125%/150% display scaling. Windows only, once per run. Not run on real Windows yet."""
+    if _dpi_done[0] or not WIN: return False
+    _dpi_done[0] = True
+    import ctypes
+    try: ctypes.windll.shcore.SetProcessDpiAwareness(2); return True
+    except Exception:
+        try: ctypes.windll.user32.SetProcessDPIAware(); return True
+        except Exception: return False
+
 def _need(sw):
     c = core.cfg()
     if c["killed"] or not c.get(sw): raise PermissionError("switched off")
@@ -38,11 +49,12 @@ def _send_key(vk):
 def _mouse(x, y, clicks):
     if not WIN: raise RuntimeError("mouse control is Windows only")
     import ctypes
+    dpi_aware()
     u = ctypes.windll.user32; u.SetCursorPos(int(x), int(y))
     for _ in range(clicks): u.mouse_event(2, 0, 0, 0, 0); u.mouse_event(4, 0, 0, 0, 0)
 def _screen_size():
     if not WIN: return (1920, 1080)
-    import ctypes; u = ctypes.windll.user32; return (u.GetSystemMetrics(0), u.GetSystemMetrics(1))
+    import ctypes; dpi_aware(); u = ctypes.windll.user32; return (u.GetSystemMetrics(0), u.GetSystemMetrics(1))
 
 # ---- actions
 def do_battery(_g): return _battery()
