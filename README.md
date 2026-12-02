@@ -1,4 +1,4 @@
-# JARVIS Companion (Windows, local only), latest: v9
+# JARVIS Companion (Windows, local only), latest: v9.1
 No network, no accounts, no payments, no email. Standard-library Python 3.10+. Run: `python -m jarvis_companion`. Always-on: run install.ps1 once.
 - Every action except read-only ones shows a Windows approval popup. All actions are logged to Documents-free folder %USERPROFILE%\JarvisCompanion\actions.log.
 - Files: only inside %USERPROFILE%\JarvisCompanion\workspace. Writes keep a .bak, deletes move to .trash.
@@ -58,3 +58,4 @@ Phone/laptop pairing and live brain-to-backup-laptop control wait until the new 
 - **Backup server no longer sees the token on the network.** Requests are signed (HMAC-SHA256 over method, path, time, nonce and body hash). Old requests are refused after 2 minutes and a nonce can be used once. The old Bearer header works only if the server is started with `--allow-legacy-bearer`. Still plain HTTP, so the status page and encrypted backup files are visible on the LAN; the backup contents stay AES-256-GCM encrypted.
 - **Approval popup comes to the front** (topmost and focused while it asks) and **DPI awareness** is switched on before any screen or mouse coordinates are used.
 - Tests: `test_v9.py` (also `test_v7.py` updated for signed requests). All test files pass. The Windows-only parts (DPAPI calls, topmost popup, DPI awareness) have never run on Windows.
+- v9.1 path-name guard (`test_v10.py`): every file path is refused if a part has ':' (hidden streams, except the drive letter), ends in a dot or space, is a short ~1 name (PROGRA~1), is a device name (nul, con, com1), or starts with \\ or //. Tested on Linux only, never on real Windows.
