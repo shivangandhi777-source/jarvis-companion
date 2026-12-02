@@ -116,6 +116,7 @@ def _host():
     except Exception: return "(unknown)"
 def describe(a, g):
     if a == "set_security_level": return "Change security level to " + str(g.get("level", ""))[:1]
+    if a == "set_switch": return "Switch %s %s" % (str(g.get("name", ""))[:10], "ON" if g.get("on") else "off")
     if a == "large_files": return "Scan for large files"
     if a == "run_command": return "Run command: " + " ".join(map(str, g.get("cmd", [])))[:200]
     if a in ("write_file", "delete_file", "read_file"): return a.replace("_", " ") + ": " + str(g.get("path", ""))[:100]
@@ -225,3 +226,4 @@ from . import agents as _agents   # registers agent_* actions
 from . import desktop as _desktop # registers screenshot, battery, input actions
 from . import files as _files     # registers fs_* and folder_* actions
 from . import backup as _backup   # registers backup_* actions
+from . import bridge as _bridge   # registers companion_status, companion_kill, set_switch
