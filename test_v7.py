@@ -54,12 +54,17 @@ assert not P("backup_restore", dict(A, name=name), no)["ok"]
 r = P("backup_restore", dict(A, name=name), yes); assert r["ok"], r
 assert P("memory_list", {}, no)["result"]["count"] == 1
 # receiver rules
+import hashlib, secrets as _sec, time as _t
+from jarvis_companion.backup_server import sign
+def hdr(method, path, tok, data=b""):
+    ts = str(int(_t.time())); n = _sec.token_hex(12); bh = hashlib.sha256(data).hexdigest()
+    return {"X-JB-Time": ts, "X-JB-Nonce": n, "X-JB-Hash": bh, "X-JB-Sig": sign(tok, method, path, ts, n, bh)}
 def get(path, tok=None):
-    h = {"Authorization": "Bearer " + tok} if tok else {}
+    h = hdr("GET", path, tok) if tok else {}
     try: return urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), headers=h)).status
     except urllib.error.HTTPError as e: return e.code
 assert get("/") == 200 and get("/list") == 401 and get("/get/" + name) == 401 and get("/get/../x", "T" * 20) == 404 and get("/jarvis") == 404
-rq = urllib.request.Request("http://127.0.0.1:%d/backup" % port, data=b"x" * 100, method="POST", headers={"Authorization": "Bearer " + "T" * 20})
+rq = urllib.request.Request("http://127.0.0.1:%d/backup" % port, data=b"x" * 100, method="POST", headers=hdr("POST", "/backup", "T" * 20, b"x" * 100))
 try: urllib.request.urlopen(rq); assert 0
 except urllib.error.HTTPError as e: assert e.code == 400                  # not a backup
 for i in range(33): P("backup_now", A, yes)
