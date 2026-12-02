@@ -17,7 +17,7 @@ def allowed():
 def _inside(p, root): return p == root or root in p.parents
 def resolve(path):
     """Absolute or relative (relative = inside the JARVIS workspace). Must resolve inside an allowed folder; symlinks are followed first."""
-    core._ensure()
+    core._ensure(); core.check_name(path)
     raw = pathlib.Path(str(path))
     p = (raw if raw.is_absolute() else core.WORK / raw).resolve()
     if _inside(p, REC.resolve()): raise PermissionError("the recovery folder is managed by JARVIS")
@@ -38,6 +38,7 @@ def _keep(p, why):
 
 def do_folders(_g): return {"allowed": [str(x) for x in allowed()]}
 def do_allow(g):
+    core.check_name(g.get("path", ""))
     p = pathlib.Path(str(g.get("path", ""))).expanduser()
     if not p.is_absolute(): raise ValueError("give a full folder path")
     p = p.resolve()
