@@ -31,9 +31,27 @@ def log(kind, detail, result):
     _ensure()
     with _lock, LOG.open("a", encoding="utf-8") as f:
         f.write(json.dumps({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "kind": kind, "detail": str(detail)[:300], "result": str(result)[:200]}) + "\n")
+import re as _re
+_RESERVED = _re.compile(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$", _re.I)
+def check_name(raw):
+    """Windows name tricks, refused before any path is resolved: stream names (file.txt:x), trailing dots or spaces (config.json.),
+    8.3 short names (PROGRA~1), device names (nul, con), and \\\\?\\ or \\\\.\\ prefixes. A drive letter such as C: is allowed only as the first part.
+    Applied on every system so behaviour is the same and testable. Not run on real Windows."""
+    s = str(raw)
+    if "\x00" in s: raise PermissionError("bad path")
+    if s.startswith("\\\\") or s.startswith("//"): raise PermissionError("network, device and \\\\?\\ paths are not allowed")
+    parts = [p for p in _re.split(r"[\\/]+", s) if p != ""]
+    for i, p in enumerate(parts):
+        if i == 0 and _re.fullmatch(r"[A-Za-z]:", p): continue
+        if p in (".", ".."): continue
+        if ":" in p: raise PermissionError("names with ':' are not allowed (hidden streams)")
+        if p.endswith(".") or p.endswith(" "): raise PermissionError("names cannot end with a dot or space")
+        if _re.search(r"~\d", p): raise PermissionError("short (8.3) names like PROGRA~1 are not allowed; use the full name")
+        if _RESERVED.match(p): raise PermissionError("device names like nul or con are not allowed")
+    return s
 def safe_path(rel):
-    """Resolve rel inside WORK. Rejects traversal, absolute paths and symlink escapes."""
-    _ensure()
+    """Resolve rel inside WORK. Rejects traversal, absolute paths, symlink escapes and Windows name tricks."""
+    _ensure(); check_name(rel)
     p = (WORK / str(rel)).resolve()
     root = WORK.resolve()
     if p != root and root not in p.parents:
