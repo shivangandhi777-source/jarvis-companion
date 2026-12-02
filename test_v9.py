@@ -63,8 +63,8 @@ def call(method, path, headers=None, data=None):
     try:
         r = urllib.request.urlopen(urllib.request.Request(ORIGIN + path, data=data, method=method, headers=headers or {})); return r.status, r.read().decode()
     except urllib.error.HTTPError as e: return e.code, e.read().decode()
-st, page = call("GET", "/app"); assert st == 200 and "__companion" in page and "jarvis-build" in page
-tok = page.split("window.__companion=(function(){var T=")[1].split(",")[0].strip('"')
+st, page = call("GET", "/"); assert st == 200 and "__companion" in page and "jarvis-build" in page
+tok = page.split('name="companion-token" content="')[1].split('"')[0]
 assert len(tok) >= 40 and "NEETDATA={}" in page
 J = {"Content-Type": "application/json", "X-Jarvis-Token": tok, "Origin": ORIGIN}
 body = json.dumps({"action": "system_info", "args": {}}).encode()
@@ -79,10 +79,10 @@ st, out = call("GET", "/ping"); assert st == 403
 st, out = call("POST", "/act", J, json.dumps({"action": "delete_file", "args": {"path": "nope.txt"}}).encode()); assert st == 200 and asked   # a changing action asks first
 assert "Delete" in asked[-1] or "delete" in asked[-1]
 st, out = call("POST", "/act", J, json.dumps({"action": "nonsense"}).encode()); assert json.loads(out)["ok"] is False
-assert "<script" not in call("GET", "/")[1]                                                                        # the dashboard page itself still has no JavaScript
+assert "<script" not in call("GET", "/safe")[1]                                                                        # the dashboard page itself still has no JavaScript
 srv.shutdown()
 srv = dashboard.make_server(0, approve=None); port = srv.server_address[1]; threading.Thread(target=srv.serve_forever, daemon=True).start(); ORIGIN = "http://127.0.0.1:%d" % port
-st, page = call("GET", "/app"); tok = page.split("window.__companion=(function(){var T=")[1].split(",")[0].strip('"')
+st, page = call("GET", "/"); tok = page.split('name="companion-token" content="')[1].split('"')[0]
 st, out = call("POST", "/act", {"Content-Type": "application/json", "X-Jarvis-Token": tok, "Origin": ORIGIN}, body); assert st == 503      # no popup available: nothing runs
 dashboard.BRIDGE_LIFE = 0
 st, out = call("GET", "/ping", {"X-Jarvis-Token": tok}); assert st == 403                                          # token expired
