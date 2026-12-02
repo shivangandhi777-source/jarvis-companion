@@ -1,7 +1,7 @@
 """Encrypted backup of JARVIS memory/skills/agents/logs to the old laptop over the home network, and restore.
 Encrypted on THIS laptop (AES-256-GCM, key from your passphrase via scrypt) before it leaves; the receiver never sees the passphrase.
 Never included: config.json (API keys). Target must be a private home-network IP. Needs: pip install cryptography."""
-import io, json, os, time, ipaddress, tarfile, hashlib, urllib.request, urllib.error
+import io, json, os, time, ipaddress, tarfile, hashlib, urllib.request, urllib.error, urllib.parse
 from . import core, files
 
 MAGIC = b"JBK1"; MAX_BLOB = 20_000_000; MAX_MEMBER = 5_000_000
@@ -45,7 +45,11 @@ def unpack(blob, pw):
 def _http(method, url, token, data=None):
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k): return None
-    rq = urllib.request.Request(url, data=data, method=method, headers={"Authorization": "Bearer " + token})
+    # signed request: the token is never sent, only a signature of the method, path, time, nonce and body hash
+    import hashlib, secrets, time as _t
+    from .backup_server import sign
+    path = urllib.parse.urlsplit(url).path; ts = str(int(_t.time())); nonce = secrets.token_hex(12); bh = hashlib.sha256(data or b"").hexdigest()
+    rq = urllib.request.Request(url, data=data, method=method, headers={"X-JB-Time": ts, "X-JB-Nonce": nonce, "X-JB-Hash": bh, "X-JB-Sig": sign(token, method, path, ts, nonce, bh)})
     try:
         with urllib.request.build_opener(NoRedirect).open(rq, timeout=30) as r: return r.read(MAX_BLOB + 1000)
     except urllib.error.HTTPError as e: raise RuntimeError("backup laptop said HTTP %d" % e.code)
