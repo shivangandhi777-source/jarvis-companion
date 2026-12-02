@@ -1,14 +1,4 @@
-# JARVIS Companion v1 (Windows, local only)
-
-![Companion dashboard demo](https://github.com/user-attachments/assets/97378e4b-5d30-423c-9a34-7ab03bc33b84)
-
-*The local dashboard on the laptop (127.0.0.1 only). It rotates through daily looks. Screens are from the real program with an empty test profile, no personal data.*
-
-## Screenshots
-
-<img src="https://github.com/user-attachments/assets/6df5b089-6a6e-46f3-bb17-464c52c25b17" width="32%"> <img src="https://github.com/user-attachments/assets/5a80b0bf-f7c9-40ab-8ccf-680044806184" width="32%"> <img src="https://github.com/user-attachments/assets/8bbe9ce2-0c5b-4d19-b600-c00462b5aa72" width="32%">
-
-The page shows what is on or off (camera, mic, screen, keyboard), waiting approvals, memory, helpers and recent activity. Everything that changes something asks first, in a popup.
+# JARVIS Companion (Windows, local only), latest: v9
 No network, no accounts, no payments, no email. Standard-library Python 3.10+. Run: `python -m jarvis_companion`. Always-on: run install.ps1 once.
 - Every action except read-only ones shows a Windows approval popup. All actions are logged to Documents-free folder %USERPROFILE%\JarvisCompanion\actions.log.
 - Files: only inside %USERPROFILE%\JarvisCompanion\workspace. Writes keep a .bak, deletes move to .trash.
@@ -61,3 +51,10 @@ Phone/laptop pairing and live brain-to-backup-laptop control wait until the new 
 
 ## v8: dashboard (code only, nothing installed)
 `python -m jarvis_companion.dashboard` opens a local page (127.0.0.1:8770 only, no JavaScript). Daily look rotation from 6 looks (no repeat two days running), Next look (skip), pin, pick, rotation off, light/dark filter. Status pills and the Turn everything off button. Tests: test_v8.py (contrast, rotation, server security).
+
+## v9: security fixes from the team review (tested here with fakes; NOT run on real Windows)
+- **Same-origin bridge.** The dashboard server (127.0.0.1:8770) now also serves the JARVIS laptop app at `/app`, from a bundled copy in `jarvis_companion/web/index.html` (the same file as the jarvis-laptop repo). The page gets a per-session token (valid 8 hours, new on every start). `/act` runs an action only if the Host is 127.0.0.1 or localhost, the Origin is exactly this server, the fetch is same-origin, the token matches and the body is JSON. Other websites and other origins get 403. Every changing action still asks in the popup, and is logged. If the popup is not available (dashboard started without the window), `/act` refuses with 503. The page shows a small "Companion: connected" label. The zero-JavaScript dashboard at `/` still works as before and is the fallback. The phone repo and laptop repo stay separate. Without the companion the app runs standalone as before. The app does not call the companion for its own features yet; `window.__companion.act(action, args)` is the hook.
+- **API keys encrypted at rest.** On Windows keys are protected with DPAPI (`ctypes`, no extra install), bound to this Windows user. Stored as `dpapi:...` in config.json. Older plain keys are upgraded at start. On other systems keys stay plain and the save message says so. A key that cannot be decrypted counts as "no key".
+- **Backup server no longer sees the token on the network.** Requests are signed (HMAC-SHA256 over method, path, time, nonce and body hash). Old requests are refused after 2 minutes and a nonce can be used once. The old Bearer header works only if the server is started with `--allow-legacy-bearer`. Still plain HTTP, so the status page and encrypted backup files are visible on the LAN; the backup contents stay AES-256-GCM encrypted.
+- **Approval popup comes to the front** (topmost and focused while it asks) and **DPI awareness** is switched on before any screen or mouse coordinates are used.
+- Tests: `test_v9.py` (also `test_v7.py` updated for signed requests). All test files pass. The Windows-only parts (DPAPI calls, topmost popup, DPI awareness) have never run on Windows.
