@@ -40,7 +40,7 @@ c = core.cfg(); c["theme"] = "garbage"; core.save_cfg(c); assert themes.current(
 P("memory_add", {"text": "<img src=x onerror=alert(1)> memory"}, yes)
 srv = dashboard.make_server(0, D); port = srv.server_address[1]; threading.Thread(target=srv.serve_forever, daemon=True).start()
 B = "http://127.0.0.1:%d" % port
-def req(path="/", data=None, headers=None):
+def req(path="/safe", data=None, headers=None):
     rq = urllib.request.Request(B + path, data=urllib.parse.urlencode(data).encode() if data else None, headers=headers or {})
     class NR(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k): return None
