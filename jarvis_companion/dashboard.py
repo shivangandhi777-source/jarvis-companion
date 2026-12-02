@@ -1,7 +1,7 @@
-"""Dashboard: a calm page on THIS laptop only (127.0.0.1). No JavaScript, no network, no accounts. Run: python -m jarvis_companion.dashboard
+"""Dashboard: a calm page on THIS laptop only (127.0.0.1). The page at / has no JavaScript, no network, no accounts. /app serves the JARVIS laptop app from here (same origin) with a short-lived token so it can talk to the companion; every action still asks via the popup. Run: python -m jarvis_companion.dashboard
 Shows status, memory, helpers and recent activity, with the daily look. Buttons: theme controls (visual only) and "Turn everything off" (kill switch).
 Approvals still appear as Windows popups; they are not on this page."""
-import html, json, hmac, secrets, time, urllib.parse, webbrowser
+import html, json, hmac, os, secrets, time, urllib.parse, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import core, themes, memory, agents
 from .themes_data import THEMES
@@ -52,30 +52,69 @@ def render(token, today=None):
       "<main><div class=hero>%s<div class=ht><h1>Good %s</h1><p class=sub>%s</p></div><div class=clock>%s<small>%s</small></div></div>%s"
       "<div class=grid><section class=card><h2>Right now</h2><div class=pills>%s</div>%s<p class=mut>Everything that changes something asks you first, in a popup window.</p>%s</section>"
       "<section class=card><h2>Waiting for you</h2><p class=mut>Nothing is shown here yet. Approvals appear as popup windows on this laptop.</p></section>"
+      "<section class=card><h2>JARVIS app</h2><p><a href=\"/app\" style=\"color:inherit;font-weight:600\">Open the JARVIS laptop app</a></p></section>"
       "<section class=card><h2>Memory (%d)</h2><ul>%s</ul></section>"
       "<section class=card><h2>Helpers</h2><ul class=ag>%s</ul></section>"
       "<section class='card wide'><h2>Recent</h2><ul class=log>%s</ul></section></div></main></div></body></html>") % (
         v, css, E(T["leaf"]), T["svg"], ("morning" if time.localtime().tm_hour < 12 else "afternoon" if time.localtime().tm_hour < 18 else "evening"), E(T["tag"]),
         time.strftime("%I:%M %p").lstrip("0").lower(), time.strftime("%A"), bar, "".join(pills), note, form("kill", "Turn everything off", "kill"), len(mem), memh, agh, logh)
 
-def make_server(port=0, today=None):
+APP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "index.html")
+BRIDGE_LIFE = 8 * 3600   # the bridge token stops working after 8 hours; reload the page for a new one
+BRIDGE_JS = """<script>window.__companion=(function(){var T=%s,ok=false,chip=null;
+function show(){if(!chip)return;chip.textContent=ok?'Companion: connected':'Companion: not connected';chip.style.color=ok?'#2f6b3a':'#8a5a00'}
+function ping(){fetch('/ping',{headers:{'X-Jarvis-Token':T},cache:'no-store'}).then(function(r){ok=r.ok;show()}).catch(function(){ok=false;show()})}
+function act(a,g){return fetch('/act',{method:'POST',headers:{'Content-Type':'application/json','X-Jarvis-Token':T},body:JSON.stringify({action:a,args:g||{}})}).then(function(r){return r.json()}).catch(function(){ok=false;show();return{ok:false,error:'companion not reachable'}})}
+document.addEventListener('DOMContentLoaded',function(){chip=document.createElement('div');chip.id='companionchip';chip.style.cssText='position:fixed;left:14px;bottom:62px;z-index:301;font:12px system-ui;padding:3px 8px;border-radius:10px;background:rgba(255,255,255,.7)';document.body.appendChild(chip);ping();setInterval(ping,20000)});
+return{act:act,get connected(){return ok}}})()</script>"""
+
+def make_server(port=0, today=None, approve=None, app_file=None):
     token = secrets.token_urlsafe(24)
+    btok = secrets.token_urlsafe(32); born = time.time(); hits = []
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a): pass
         def _ok_host(self):
             h = (self.headers.get("Host") or "").split(":")[0]
             return h in ("127.0.0.1", "localhost") and self.headers.get("Sec-Fetch-Site", "same-origin") in ("same-origin", "none", "same-site")
-        def _send(self, code, body, ctype="text/html; charset=utf-8", extra=()):
+        def _send(self, code, body, ctype="text/html; charset=utf-8", extra=(), csp="default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"):
             b = body.encode(); self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b)))
-            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", csp)
             self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Cache-Control", "no-store")
             for k, v in extra: self.send_header(k, v)
             self.end_headers(); self.wfile.write(b)
+        def _own_origin(self): return "http://127.0.0.1:%d" % self.server.server_address[1], "http://localhost:%d" % self.server.server_address[1]
+        def _bridge_ok(self):
+            """Same-origin only: right Host, Sec-Fetch-Site same-origin, and the per-session token that only the served page holds."""
+            return (self._ok_host() and self.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin" and time.time() - born < BRIDGE_LIFE
+                    and hmac.compare_digest((self.headers.get("X-Jarvis-Token") or "").encode(), btok.encode()))
         def do_GET(self):
             if not self._ok_host(): return self._send(403, "forbidden", "text/plain")
+            if self.path == "/ping":
+                return self._send(200, "{}", "application/json") if self._bridge_ok() else self._send(403, "forbidden", "text/plain")
+            if self.path == "/app":
+                try: page = open(app_file or APP_FILE, encoding="utf-8").read()
+                except OSError: return self._send(404, "app file missing", "text/plain")
+                page = page.replace("<head>", "<head>" + BRIDGE_JS % json.dumps(btok), 1)
+                return self._send(200, page, extra=[("Cross-Origin-Resource-Policy", "same-origin")], csp="frame-ancestors 'none'")
             if self.path != "/": return self._send(404, "not found", "text/plain")
             self._send(200, render(token, today))
+        def _act(self):
+            o = self.headers.get("Origin")
+            if o not in self._own_origin(): return self._send(403, "forbidden", "text/plain")
+            if not self._bridge_ok() or "application/json" not in (self.headers.get("Content-Type") or ""): return self._send(403, "forbidden", "text/plain")
+            now = time.time(); hits[:] = [t for t in hits if now - t < 60]
+            if len(hits) >= 30: return self._send(429, '{"error":"slow down"}', "application/json")
+            hits.append(now)
+            if approve is None: return self._send(503, '{"ok":false,"error":"approval popup is not available: start the companion window (python -m jarvis_companion)"}', "application/json")
+            n = int(self.headers.get("Content-Length") or 0)
+            if n <= 0 or n > 100000: return self._send(413, '{"error":"bad size"}', "application/json")
+            try: d = json.loads(self.rfile.read(n))
+            except ValueError: return self._send(400, '{"error":"bad request"}', "application/json")
+            if not isinstance(d, dict): return self._send(400, '{"error":"bad request"}', "application/json")
+            r = core.perform(str(d.get("action", "")), d.get("args"), approve)   # same entry point as everything else: approval popup and the log still apply
+            self._send(200, json.dumps(r), "application/json")
         def do_POST(self):
+            if self.path == "/act": return self._act()
             if not self._ok_host() or self.path != "/do": return self._send(403, "forbidden", "text/plain")
             o = self.headers.get("Origin")
             if o and o not in ("http://127.0.0.1:%d" % self.server.server_address[1], "http://localhost:%d" % self.server.server_address[1]): return self._send(403, "forbidden", "text/plain")
@@ -97,9 +136,9 @@ def make_server(port=0, today=None):
             self._send(303, "", "text/plain", [("Location", "/")])
     return ThreadingHTTPServer(("127.0.0.1", port), H)
 
-def main(port=8770):
+def main(port=8770, approve=None):
     """Start the page (or just reopen it if it is already running) and open the browser."""
-    try: s = make_server(port)
+    try: s = make_server(port, approve=approve)
     except OSError:
         webbrowser.open("http://127.0.0.1:%d/" % port); return
     url = "http://127.0.0.1:%d/" % s.server_address[1]
