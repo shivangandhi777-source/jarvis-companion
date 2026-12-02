@@ -38,7 +38,7 @@ def render(token, today=None):
     agh = "".join('<li><b>%s</b><span>%s</span></li>' % (E(a["name"]), "ready" if a["on"] else "off") for a in agl[:4]) or "<li>No helpers</li>"
     logh = "".join('<li><time>%s</time>%s<em>%s</em></li>' % (E(t), E(_nice(d)), E(RESULT.get(r, r))) for t, d, r in log) or "<li>Nothing yet today</li>"
     tok = '<input type="hidden" name="t" value="%s">' % E(token)
-    def form(act, label, cls="ghost", extra=""): return '<form method="post" action="/do">%s<input type="hidden" name="a" value="%s">%s<button class="%s">%s</button></form>' % (tok, act, extra, cls, E(label))
+    def form(act, label, cls="ghost", extra=""): return '<form method="post" action="%s">%s<input type="hidden" name="a" value="%s">%s<button class="%s">%s</button></form>' % ("/safe/kill" if act == "kill" else "/do", tok, act, extra, cls, E(label))
     opts = "".join('<option value="%s"%s>%s</option>' % (k, " selected" if k == st["current"] else "", E(n)) for k, n in st["looks"].items())
     tone = "".join('<option value="%s"%s>%s</option>' % (k, " selected" if k == st["tone"] else "", n) for k, n in (("all", "All looks"), ("light", "Light only"), ("dark", "Dark only")))
     bar = ('<div class="bar"><span>Today\'s look: <b>%s</b> (%s)</span>%s%s'
@@ -52,7 +52,7 @@ def render(token, today=None):
       "<main><div class=hero>%s<div class=ht><h1>Good %s</h1><p class=sub>%s</p></div><div class=clock>%s<small>%s</small></div></div>%s"
       "<div class=grid><section class=card><h2>Right now</h2><div class=pills>%s</div>%s<p class=mut>Everything that changes something asks you first, in a popup window.</p>%s</section>"
       "<section class=card><h2>Waiting for you</h2><p class=mut>Nothing is shown here yet. Approvals appear as popup windows on this laptop.</p></section>"
-      "<section class=card><h2>JARVIS app</h2><p><a href=\"/app\" style=\"color:inherit;font-weight:600\">Open the JARVIS laptop app</a></p></section>"
+      "<section class=card><h2>JARVIS app</h2><p><a href=\"/\" style=\"color:inherit;font-weight:600\">Open the JARVIS laptop app</a></p></section>"
       "<section class=card><h2>Memory (%d)</h2><ul>%s</ul></section>"
       "<section class=card><h2>Helpers</h2><ul class=ag>%s</ul></section>"
       "<section class='card wide'><h2>Recent</h2><ul class=log>%s</ul></section></div></main></div></body></html>") % (
@@ -61,12 +61,12 @@ def render(token, today=None):
 
 APP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "index.html")
 BRIDGE_LIFE = 8 * 3600   # the bridge token stops working after 8 hours; reload the page for a new one
-BRIDGE_JS = """<script>window.__companion=(function(){var T=%s,ok=false,chip=null;
-function show(){if(!chip)return;chip.textContent=ok?'Companion: connected':'Companion: not connected';chip.style.color=ok?'#2f6b3a':'#8a5a00'}
+BRIDGE_JS = """<script>window.__companion=(function(){var M=document.querySelector('meta[name="companion-token"]'),T=M?M.content:'',ok=false;
+function show(){var c=document.getElementById('companionchip');if(!c)return;c.textContent=ok?'Companion: connected':'Companion: not connected';c.style.color=ok?'#2f6b3a':'#8a5a00'}
 function ping(){fetch('/ping',{headers:{'X-Jarvis-Token':T},cache:'no-store'}).then(function(r){ok=r.ok;show()}).catch(function(){ok=false;show()})}
 function act(a,g){return fetch('/act',{method:'POST',headers:{'Content-Type':'application/json','X-Jarvis-Token':T},body:JSON.stringify({action:a,args:g||{}})}).then(function(r){return r.json()}).catch(function(){ok=false;show();return{ok:false,error:'companion not reachable'}})}
-document.addEventListener('DOMContentLoaded',function(){chip=document.createElement('div');chip.id='companionchip';chip.style.cssText='position:fixed;left:14px;bottom:62px;z-index:301;font:12px system-ui;padding:3px 8px;border-radius:10px;background:rgba(255,255,255,.7)';document.body.appendChild(chip);ping();setInterval(ping,20000)});
-return{act:act,get connected(){return ok}}})()</script>"""
+document.addEventListener('DOMContentLoaded',function(){ping();setInterval(ping,20000)});
+return{act:act,show:show,get connected(){return ok}}})()</script>"""
 
 def make_server(port=0, today=None, approve=None, app_file=None):
     token = secrets.token_urlsafe(24)
@@ -91,12 +91,13 @@ def make_server(port=0, today=None, approve=None, app_file=None):
             if not self._ok_host(): return self._send(403, "forbidden", "text/plain")
             if self.path == "/ping":
                 return self._send(200, "{}", "application/json") if self._bridge_ok() else self._send(403, "forbidden", "text/plain")
-            if self.path == "/app":
+            if self.path == "/app": return self._send(303, "", "text/plain", [("Location", "/")])
+            if self.path == "/":
                 try: page = open(app_file or APP_FILE, encoding="utf-8").read()
                 except OSError: return self._send(404, "app file missing", "text/plain")
-                page = page.replace("<head>", "<head>" + BRIDGE_JS % json.dumps(btok), 1)
+                page = page.replace("<head>", '<head><meta name="companion-token" content="%s">' % btok + BRIDGE_JS, 1)
                 return self._send(200, page, extra=[("Cross-Origin-Resource-Policy", "same-origin")], csp="frame-ancestors 'none'")
-            if self.path != "/": return self._send(404, "not found", "text/plain")
+            if self.path != "/safe": return self._send(404, "not found", "text/plain")
             self._send(200, render(token, today))
         def _act(self):
             o = self.headers.get("Origin")
@@ -115,14 +116,14 @@ def make_server(port=0, today=None, approve=None, app_file=None):
             self._send(200, json.dumps(r), "application/json")
         def do_POST(self):
             if self.path == "/act": return self._act()
-            if not self._ok_host() or self.path != "/do": return self._send(403, "forbidden", "text/plain")
+            if not self._ok_host() or self.path not in ("/do", "/safe/kill"): return self._send(403, "forbidden", "text/plain")
             o = self.headers.get("Origin")
             if o and o not in ("http://127.0.0.1:%d" % self.server.server_address[1], "http://localhost:%d" % self.server.server_address[1]): return self._send(403, "forbidden", "text/plain")
             n = int(self.headers.get("Content-Length") or 0)
             if n <= 0 or n > 2000: return self._send(413, "bad size", "text/plain")
             f = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8", "replace")).items()}
             if not hmac.compare_digest(f.get("t", "").encode(), token.encode()): return self._send(403, "forbidden", "text/plain")
-            a = f.get("a")
+            a = "kill" if self.path == "/safe/kill" else f.get("a")
             try:
                 if a == "kill": core.kill()
                 elif a == "skip": themes.skip(today)
@@ -133,7 +134,7 @@ def make_server(port=0, today=None, approve=None, app_file=None):
                 else: return self._send(400, "bad action", "text/plain")
             except ValueError: return self._send(400, "bad value", "text/plain")
             core.log("dashboard", a, "ok")
-            self._send(303, "", "text/plain", [("Location", "/")])
+            self._send(303, "", "text/plain", [("Location", "/safe")])
     return ThreadingHTTPServer(("127.0.0.1", port), H)
 
 def main(port=8770, approve=None):
