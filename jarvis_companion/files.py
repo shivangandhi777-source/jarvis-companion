@@ -1,6 +1,6 @@
 """File tool (v7): save, change, delete files inside an allowed-folder list. Starts with ONE folder: the JARVIS workspace.
 Every change asks first. Delete and overwrite move the old file to a recovery folder; nothing is erased. Restore never overwrites."""
-import json, time, shutil, pathlib, os
+import json, time, shutil, pathlib, os, secrets
 from . import core
 
 REC = core.HOME / "recovery"; MANIFEST = REC / "manifest.json"
@@ -31,7 +31,7 @@ def _man():
 def _keep(p, why):
     """Move p into the recovery folder and record where it came from."""
     REC.mkdir(parents=True, exist_ok=True)
-    rid = "%d-%s" % (int(time.time() * 1000), p.name); dest = REC / rid
+    rid = "%d-%s-%s" % (int(time.time() * 1000), secrets.token_hex(3), p.name); dest = REC / rid   # random part: two saves in one millisecond never share an id
     shutil.move(str(p), str(dest))
     m = _man(); m.append({"id": rid, "from": str(p), "why": why, "t": time.strftime("%Y-%m-%d %H:%M:%S")}); MANIFEST.write_text(json.dumps(m[-500:], indent=1), encoding="utf-8")
     return rid
