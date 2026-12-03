@@ -4,7 +4,7 @@ import datetime
 from . import core
 from .themes_data import THEMES
 
-ORDER = ["fuji-dawn", "nz-lake", "iceland-dusk", "swiss-meadow", "japan-autumn", "swiss-winter"]
+ORDER = ["fuji-dawn", "nz-lake", "iceland-dusk", "swiss-meadow", "japan-autumn", "swiss-winter", "hokkaido-lavender", "milford-mist", "iceland-waterfall", "kyoto-spring", "swiss-alpenglow"]
 TONES = ("all", "light", "dark")
 def _cfg():
     t = core.cfg().get("theme")
