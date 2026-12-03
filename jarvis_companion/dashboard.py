@@ -62,7 +62,7 @@ def render(token, today=None):
 APP_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "index.html")
 BRIDGE_LIFE = 8 * 3600   # the bridge token stops working after 8 hours; reload the page for a new one
 BRIDGE_JS = """<script>window.__companion=(function(){var M=document.querySelector('meta[name="companion-token"]'),T=M?M.content:'',ok=false;
-function show(){var c=document.getElementById('companionchip');if(!c)return;c.textContent=ok?'Companion: connected':'Companion: not connected';c.style.color=ok?'#2f6b3a':'#8a5a00'}
+function show(){var c=document.getElementById('companionchip');if(!c)return;c.textContent=ok?'Companion: connected':'Companion: not connected';c.style.color=ok?'var(--acc)':'var(--warn)'}
 function ping(){fetch('/ping',{headers:{'X-Jarvis-Token':T},cache:'no-store'}).then(function(r){ok=r.ok;show()}).catch(function(){ok=false;show()})}
 function act(a,g){return fetch('/act',{method:'POST',headers:{'Content-Type':'application/json','X-Jarvis-Token':T},body:JSON.stringify({action:a,args:g||{}})}).then(function(r){return r.json()}).catch(function(){ok=false;show();return{ok:false,error:'companion not reachable'}})}
 document.addEventListener('DOMContentLoaded',function(){ping();setInterval(ping,20000)});
