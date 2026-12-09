@@ -65,7 +65,7 @@ Planned once the new laptop is set up and checked: one-time pairing code shown o
 
 ## v8: dashboard
 
-`python -m jarvis_companion.dashboard` opens a local page (127.0.0.1:8770 only, no JavaScript). Daily look rotation across 11 looks (no repeat two days running), Next look (skip), pin, pick, rotation off, light/dark filter. Status pills and the Turn everything off button. Tests: test_v8.py (contrast, rotation, server security).
+`python -m jarvis_companion.dashboard` opens a local page (127.0.0.1:8770 only, no JavaScript). Daily look rotation across 15 looks (no repeat two days running), Next look (skip), pin, pick, rotation off, light/dark filter. Status pills and the Turn everything off button. Tests: test_v8.py (contrast, rotation, server security).
 
 ## v9: security fixes from the team review
 
